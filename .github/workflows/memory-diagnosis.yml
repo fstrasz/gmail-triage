@@ -16,11 +16,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: before-many-senders, ref: main, image: 'node:24-alpine', entries: 781, per: 5 }
-          - { name: after-many-senders, ref: branch, image: 'node:24-alpine', entries: 781, per: 5 }
-          - { name: before-few-senders, ref: main, image: 'node:24-alpine', entries: 66, per: 92 }
-          - { name: after-few-senders, ref: branch, image: 'node:24-alpine', entries: 66, per: 92 }
-          - { name: before-few-senders-glibc, ref: main, image: 'node:24-slim', entries: 66, per: 92 }
+          - { name: 'before-few', image: 'node:24.22.0-alpine', entries: 66, per: 92, ref: 'main', sockets: '', fail: 0 }
+          - { name: 'before-many', image: 'node:24.21.0-alpine', entries: 781, per: 5, ref: 'main', sockets: '', fail: 0 }
+          - { name: 'before-few-errors', image: 'node:24.22.0-alpine', entries: 66, per: 92, ref: 'main', sockets: '', fail: 0.001 }
+          - { name: 'before-few-latest', image: 'node:24-alpine', entries: 66, per: 92, ref: 'main', sockets: '', fail: 0 }
+          - { name: 'after-few-10', image: 'node:24-alpine', entries: 66, per: 92, ref: 'branch', sockets: '10', fail: 0 }
+          - { name: 'after-few-20', image: 'node:24-alpine', entries: 66, per: 92, ref: 'branch', sockets: '20', fail: 0 }
+          - { name: 'after-many-20', image: 'node:24-alpine', entries: 781, per: 5, ref: 'branch', sockets: '20', fail: 0 }
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
@@ -33,5 +35,5 @@ jobs:
       - run: |
           docker run --rm -v /tmp/src/app:/app -v "$PWD/.github/diag:/diag" -w /app ${{ matrix.image }} sh -c '
             npm ci --omit=dev --no-audit --no-fund >/dev/null 2>&1 &&
-            APP=/app ENTRIES=${{ matrix.entries }} PER_LIST=${{ matrix.per }} SECONDS_RUN=240 GAP_MS=200 EVERY=5 FAKE_PORT=46100 NODE_NO_WARNINGS=1 \
+            APP=/app ENTRIES=${{ matrix.entries }} PER_LIST=${{ matrix.per }} SOCKETS=${{ matrix.sockets }} FAIL_RATE=${{ matrix.fail }} LATENCY_MS=150 SECONDS_RUN=150 GAP_MS=200 EVERY=3 FAKE_PORT=46100 NODE_NO_WARNINGS=1 \
             node --expose-gc /diag/repro.mjs'

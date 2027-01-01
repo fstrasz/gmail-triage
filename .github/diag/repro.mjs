@@ -58,7 +58,8 @@ const load = (f) => import(pathToFileURL(path.join(APP, "lib", f)).href);
 const { scanAll } = await load("scheduler.js");
 const lib = await load("gmail.js");
 const gmail = await (lib.getScanGmailClient ?? lib.getGmailClient)();
-console.log("client:", lib.getScanGmailClient ? "capped scan pool" : "default agent");
+if (process.env.SOCKETS) gmail.context._options.agent.maxSockets = Number(process.env.SOCKETS);
+console.log("client:", gmail.context._options.agent?.maxSockets ?? "default agent");
 gmail.context._options.rootUrl = `https://127.0.0.1:${PORT}/`;
 
 const mb = (x) => Math.round(x / 1048576);

@@ -8,6 +8,8 @@ const dir = import.meta.dirname;
 const PER_LIST = Number(process.env.PER_LIST || 0); // messages returned per scan query
 const FAIL_RATE = Number(process.env.FAIL_RATE || 0);
 let conns = 0;
+let open = 0;
+let peakOpen = 0;
 let reqs = 0;
 const gz = (o) => zlib.gzipSync(JSON.stringify(o));
 const labels = gz({
@@ -42,7 +44,7 @@ const server = https.createServer(
   },
   (req, res) => {
     reqs++;
-    if (req.url === "/__stats") return res.end(JSON.stringify({ conns, reqs }));
+    if (req.url === "/__stats") return res.end(JSON.stringify({ conns, reqs, peakOpen }));
     const u = req.url;
     let body = list;
     let status = 200;
@@ -59,8 +61,12 @@ const server = https.createServer(
         "content-length": body.length,
       });
       res.end(body);
-    }, 20);
+    }, Number(process.env.LATENCY_MS || 20));
   },
 );
-server.on("secureConnection", () => conns++);
+server.on("secureConnection", (s) => {
+  conns++;
+  peakOpen = Math.max(peakOpen, ++open);
+  s.on("close", () => open--);
+});
 server.listen(Number(process.env.FAKE_PORT), "127.0.0.1", () => console.log("fake up"));
