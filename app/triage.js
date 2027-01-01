@@ -57,6 +57,7 @@ import {
   fromQuery,
   getDelPendSummary,
   getGmailClient,
+  getScanGmailClient,
   getLabelId,
   isSafeQueryEmail,
   labelSender,
@@ -290,7 +291,9 @@ app.get("/triage", async (req, res) => {
         e.runAt &&
         (!lastTriageAt || new Date(e.runAt) > new Date(lastTriageAt)),
     );
-    const { scanClean, scanVip, scanOk, scanRules } = await scanAll(gmail);
+    const { scanClean, scanVip, scanOk, scanRules } = await scanAll(
+      await getScanGmailClient(),
+    );
     const scanResults = [
       ...scheduledResults,
       ...scanClean,
@@ -1454,7 +1457,7 @@ app.post("/settings/run-scan", async (req, res) => {
       vipMoved,
       okMoved,
       rulesMoved,
-    } = await runScheduledScan(getGmailClient);
+    } = await runScheduledScan(getScanGmailClient);
     res.json({
       ok: true,
       totalMoved,
@@ -2385,7 +2388,7 @@ app.post("/api/settings/run-scan", async (req, res) => {
       vipMoved,
       okMoved,
       rulesMoved,
-    } = await runScheduledScan(getGmailClient);
+    } = await runScheduledScan(getScanGmailClient);
     res.json({
       ok: true,
       totalMoved,
@@ -2491,7 +2494,7 @@ export { app };
 if (process.env.GMAIL_TRIAGE_NO_LISTEN !== "1")
   app.listen(PORT, () => {
     console.log("Gmail triage server on http://localhost:" + PORT);
-    startScheduler(getGmailClient);
+    startScheduler(getScanGmailClient);
     startDailySummaryScheduler(getGmailClient);
     startEventsSearchScheduler(getGmailClient);
     startQueueWorker({

@@ -1,0 +1,37 @@
+name: memory diagnosis (temporary)
+
+on:
+  push:
+    branches: [fix/nas-memory-growth]
+    paths: ['.github/diag/**']
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: before-many-senders, ref: main, image: 'node:24-alpine', entries: 781, per: 5 }
+          - { name: after-many-senders, ref: branch, image: 'node:24-alpine', entries: 781, per: 5 }
+          - { name: before-few-senders, ref: main, image: 'node:24-alpine', entries: 66, per: 92 }
+          - { name: after-few-senders, ref: branch, image: 'node:24-alpine', entries: 66, per: 92 }
+          - { name: before-few-senders-glibc, ref: main, image: 'node:24-slim', entries: 66, per: 92 }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout .github/diag/key.pem -out .github/diag/cert.pem -days 2 -subj "/CN=localhost"
+          chmod 644 .github/diag/key.pem
+          if [ "${{ matrix.ref }}" = main ]; then git worktree add /tmp/src origin/main; else git worktree add --detach /tmp/src HEAD; fi
+      - run: |
+          docker run --rm -v /tmp/src/app:/app -v "$PWD/.github/diag:/diag" -w /app ${{ matrix.image }} sh -c '
+            npm ci --omit=dev --no-audit --no-fund >/dev/null 2>&1 &&
+            APP=/app ENTRIES=${{ matrix.entries }} PER_LIST=${{ matrix.per }} SECONDS_RUN=240 GAP_MS=200 EVERY=5 FAKE_PORT=46100 NODE_NO_WARNINGS=1 \
+            node --expose-gc /diag/repro.mjs'

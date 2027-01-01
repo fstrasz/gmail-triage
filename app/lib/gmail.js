@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import https from "node:https";
 import path from "node:path";
 import { google } from "googleapis";
 import { loadRules } from "./rules.js";
@@ -7,9 +8,30 @@ const TOKEN_PATH = path.join(process.cwd(), "token.json");
 const CRED_PATH = path.join(process.cwd(), "credentials.json");
 
 // ─── Auth ──────────────────────────────────────────────────────────────────────
-let _gmail = null;
-export async function getGmailClient() {
-  if (_gmail) return _gmail;
+// A scan issues thousands of requests at once (one list per listed sender, one get
+// per match). Node's default agent opens a TLS connection for each, and the memory
+// those bursts take is not returned to the OS, so the process grows with every scan.
+// The scan has its own pool so its backlog never queues ahead of a user's request.
+export const SCAN_MAX_SOCKETS = 10;
+export const INTERACTIVE_MAX_SOCKETS = 50;
+
+export function createGmailApi(auth, maxSockets) {
+  return google.gmail({
+    version: "v1",
+    auth,
+    // Node's global agent settings plus the cap.
+    agent: new https.Agent({
+      keepAlive: true,
+      scheduling: "lifo",
+      timeout: 5000,
+      maxSockets,
+    }),
+  });
+}
+
+let _clients = null;
+function loadClients() {
+  if (_clients) return _clients;
   const credentials = JSON.parse(fs.readFileSync(CRED_PATH));
   const { client_id, client_secret, redirect_uris } = credentials.installed;
   const oAuth2Client = new google.auth.OAuth2(
@@ -22,8 +44,17 @@ export async function getGmailClient() {
   oAuth2Client.on("tokens", (t) =>
     fs.writeFileSync(TOKEN_PATH, JSON.stringify({ ...token, ...t }, null, 2)),
   );
-  _gmail = google.gmail({ version: "v1", auth: oAuth2Client });
-  return _gmail;
+  _clients = {
+    interactive: createGmailApi(oAuth2Client, INTERACTIVE_MAX_SOCKETS),
+    scan: createGmailApi(oAuth2Client, SCAN_MAX_SOCKETS),
+  };
+  return _clients;
+}
+export async function getGmailClient() {
+  return loadClients().interactive;
+}
+export async function getScanGmailClient() {
+  return loadClients().scan;
 }
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
