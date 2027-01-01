@@ -10,7 +10,6 @@ WORKDIR /app
 # Install dependencies
 COPY app/package.json .
 RUN npm install
-RUN npm install -g nodemon
 
 # Copy app files
 COPY app/triage.js .
@@ -21,6 +20,7 @@ COPY app/lib ./lib
 # redundant (the mounts override them) and left credentials in the image layers.
 
 EXPOSE 3000
-# --ignore web/dist/*: web/dist is bind-mounted; rebuilding the React bundle on
-# deploy must NOT restart the node server (it only serves those static files).
-CMD ["nodemon", "--ignore", "*.json", "--ignore", "web/dist/*", "triage.js"]
+# node runs directly so a crash or an out-of-memory kill ends the container and
+# compose's restart policy brings it back. New code loads when deploy.ps1 recreates
+# the container.
+CMD ["node", "--max-old-space-size=384", "triage.js"]
