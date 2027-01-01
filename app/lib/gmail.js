@@ -9,10 +9,10 @@ const CRED_PATH = path.join(process.cwd(), "credentials.json");
 
 // ─── Auth ──────────────────────────────────────────────────────────────────────
 // A scan issues thousands of requests at once (one list per listed sender, one get
-// per match). Node's default agent opens a TLS connection for each, and the memory
-// those bursts take is not returned to the OS, so the process grows with every scan.
+// per match). Node's default agent has no connection limit, so each scan opened
+// thousands of TLS connections and left the process holding the memory they took.
 // The scan has its own pool so its backlog never queues ahead of a user's request.
-export const SCAN_MAX_SOCKETS = 10;
+export const SCAN_MAX_SOCKETS = 20;
 export const INTERACTIVE_MAX_SOCKETS = 50;
 
 export function createGmailApi(auth, maxSockets) {
