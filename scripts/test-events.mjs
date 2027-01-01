@@ -6326,3 +6326,44 @@ test("triage.js starts the queue worker with the real executors", () => {
     /\.\/config\/queue:\/app\/queue[\s\S]*\.\/config-robin\/queue:\/app\/queue/,
   );
 });
+
+test("a scan sends every Gmail request through one capped connection pool", async () => {
+  const { createGmailApi, scanAndCleanBlocklist, scanAndLabelTier, SCAN_MAX_SOCKETS } =
+    await import(gmailModulePath);
+  const agents = new Set();
+  let requests = 0;
+  // Stands in for the OAuth client: googleapis hands it the final request options.
+  const auth = {
+    request: async (opts) => {
+      requests++;
+      agents.add(opts.agent);
+      if (opts.url.endsWith("/labels"))
+        return {
+          data: { labels: ["..VIP", "..OK", ".DelPend"].map((n) => ({ id: n, name: n })) },
+        };
+      if (opts.url.endsWith("/messages")) return { data: { messages: [{ id: "m1" }] } };
+      return {
+        data: {
+          id: "m1",
+          labelIds: ["INBOX"],
+          payload: { headers: [{ name: "From", value: "Other <o@x.com>" }] },
+        },
+      };
+    },
+  };
+  const gmail = createGmailApi(auth, SCAN_MAX_SOCKETS);
+  const list = Array.from({ length: 30 }, (_, i) => ({ email: `s${i}@x.com`, name: "N" }));
+  await scanAndCleanBlocklist(gmail, list);
+  await scanAndLabelTier(gmail, list, "..OK");
+
+  assert.ok(requests >= 120, `only ${requests} requests reached the client`);
+  assert.equal(agents.size, 1, "requests were spread over several agents");
+  const [agent] = agents;
+  assert.equal(agent?.maxSockets, SCAN_MAX_SOCKETS);
+  assert.equal(agent.keepAlive, true);
+
+  // Every scan entry point uses that client.
+  const src = fs.readFileSync(path.join(projectDir, "app", "triage.js"), "utf8");
+  assert.doesNotMatch(src, /(runScheduledScan|startScheduler)\(getGmailClient\)/);
+  assert.doesNotMatch(src, /scanAll\(gmail\)/);
+});

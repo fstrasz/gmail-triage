@@ -8,7 +8,7 @@ services:
     ports:
       - "3000:3000"
     volumes:
-      # App files — bind mounted for live reload
+      # App files — bind mounted; loaded when the container is recreated
       - ./app/triage.js:/app/triage.js
       # Whole lib dir (not individual files) so new modules — atomicWrite.js,
       # senderList.js, oklist.js, and anything added later — are always present
@@ -48,6 +48,11 @@ services:
     stdin_open: true
     tty: true
     restart: unless-stopped
+    # node is not PID 1, so `docker stop` ends it at once instead of after 10s.
+    init: true
+    # Equal limits: the container may not use swap on top of its memory.
+    mem_limit: 768m
+    memswap_limit: 768m
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 60s
@@ -91,6 +96,11 @@ services:
     stdin_open: true
     tty: true
     restart: unless-stopped
+    # node is not PID 1, so `docker stop` ends it at once instead of after 10s.
+    init: true
+    # Equal limits: the container may not use swap on top of its memory.
+    mem_limit: 768m
+    memswap_limit: 768m
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 60s
